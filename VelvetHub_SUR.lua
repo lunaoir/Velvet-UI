@@ -9609,6 +9609,14 @@ local player = game:GetService("Players").LocalPlayer
 assert(game.PlaceId == 8540168650, "Velvet Hub · SUR")
 local window = Velvet:CreateWindow({ Title = "Velvet Hub" })
 local owner = _G.__VelvetUICleanup
+local function showHub()
+    local gui = player.PlayerGui:FindFirstChild("VelvetUIGui")
+    if not gui then
+        pcall(function() gui = game:GetService("CoreGui"):FindFirstChild("VelvetUIGui") end)
+    end
+    if gui then gui.Enabled = true end
+end
+showHub()
 
 local tourPoints = {
     CFrame.new(28150.3086, 35.9711533, -269.263519, 0.898707032, -9.38510212e-08, 0.438549489, 0.000386293803, 0.999999583, -0.000791406957, -0.43854934, 0.000880651933, 0.898706675),
@@ -10026,6 +10034,7 @@ local function startup()
         task.wait(0.1)
     end
     if not session.Running or _G.__VelvetUICleanup ~= owner then return false end
+    showHub()
     session.TourBusy = true
     local function aliveOwner()
         return session.Running and game.PlaceId == 8540168650 and (_G.__VelvetUICleanup == owner or _G.__VelvetUICleanup == nil)
@@ -11099,4 +11108,34 @@ end))
 return window
 ]====]):sub(2)
 __velvetEnv.VelvetSURResumeSourceV1 = __velvetSource
-return assert(loadstring(__velvetSource, "@VelvetHub_SUR/Main.lua"))()
+local players = game:GetService("Players")
+while not players.LocalPlayer do task.wait(0.1) end
+local host = players.LocalPlayer:WaitForChild("PlayerGui")
+local banner = Instance.new("ScreenGui")
+banner.Name = "VelvetBoot"
+banner.ResetOnSpawn = false
+banner.DisplayOrder = 999
+local label = Instance.new("TextLabel")
+label.Size = UDim2.new(0.8,0,0,52)
+label.Position = UDim2.new(0.1,0,0.72,0)
+label.BackgroundColor3 = Color3.fromRGB(25,17,27)
+label.TextColor3 = Color3.fromRGB(255,233,204)
+label.TextSize = 15
+label.TextWrapped = true
+label.Text = "Velvet Hub · Đang tải giao diện…"
+label.Parent = banner
+banner.Parent = host
+local ok, result = pcall(function()
+    while game.PlaceId == 0 or not workspace.CurrentCamera do task.wait(0.1) end
+    local main, message = loadstring(__velvetSource, "@VelvetHub_SUR/Main.lua")
+    assert(main, message)
+    return main()
+end)
+if not ok then
+    warn("[Velvet Hub] " .. tostring(result))
+    label.Text = "Velvet Hub · " .. tostring(result):sub(1,220)
+    task.delay(25,function() banner:Destroy() end)
+    return
+end
+banner:Destroy()
+return result
