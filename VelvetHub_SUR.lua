@@ -9624,7 +9624,6 @@ local session = {
     RestoringSettings = true,
     CollectingBossGift = false,
     TourBusy = false,
-    bossOn = false,
     Connections = {},
     Threads = {},
     objects = {},
@@ -9843,7 +9842,7 @@ christmas[#christmas + 1] = {
     Default = false,
     Callback = function(v)
         collect = v
-        if not v then release() end
+        if not v and not session.CollectingBossGift then release() end
     end,
 }
 christmas[#christmas + 1] = {
@@ -9915,8 +9914,16 @@ local function snowRoot(mob, folder)
     if hum and hum.Health > 0 then return mob:FindFirstChild("HumanoidRootPart") or mob.PrimaryPart end
 end
 
+local function yieldChristmas()
+    if session.CollectingBossGift then return end
+    release()
+    target=nil
+    session:ReleaseMovement("Christmas")
+end
+services.EDUChristmasV1={YieldForDungeon=function() yieldChristmas();return true end}
+
 local function tickChristmas()
-    if session.RestoringSettings or session.bossOn or session.CollectingBossGift or session.GameMenuBusy then
+    if session.RestoringSettings or session.CollectingBossGift or session.GameMenuBusy then
         release()
         target = nil
         session:ReleaseMovement("Christmas")
@@ -9945,7 +9952,7 @@ local function tickChristmas()
         local gift = nearestGift("ChristmasBossGifts", "Blue Gift", root, char, now)
             or nearestGift("ChristmasGifts", "Red Gift", root, char, now)
         if gift then
-            session:ClaimMovement("Christmas", char, root)
+            if not session:ClaimMovement("Christmas", char, root) then return end
             pickup(gift, root, char, now)
             return
         end
@@ -9955,7 +9962,7 @@ local function tickChristmas()
         return
     end
     local folder = workspace:FindFirstChild("Living")
-    if not folder then return end
+    if not folder then yieldChristmas();return end
     local part = snowRoot(target, folder)
     if not part then
         local distance = math.huge
@@ -9972,7 +9979,7 @@ local function tickChristmas()
         session:ReleaseMovement("Christmas")
         return
     end
-    session:ClaimMovement("Christmas", char, root)
+    if not session:ClaimMovement("Christmas", char, root) then return end
     local pos = part.Position
     root.CFrame = CFrame.lookAt(pos + Vector3.new(0, 0, 3.5), pos)
     root.AssemblyLinearVelocity = Vector3.zero
@@ -10243,19 +10250,11 @@ auto:OnChanged(function(on)
     if on and not next(choice.Value) then
         auto:SetValue(false)
         auto.Value = false
-        session.bossOn = false
         combat:SetRequested(false)
         progress:SetDesc("Chọn Boss trước khi bật")
         return
     end
-    session.bossOn = on
-    if on then
-        release()
-        target = nil
-        session:ReleaseMovement("Christmas")
-    else
-        miasma:CancelTarget()
-    end
+    if not on then miasma:CancelTarget() end
     combat:SetRequested(on)
     progress:SetDesc(on and "Chờ Boss" or "Đã tắt")
 end)
@@ -10301,6 +10300,7 @@ function loot:begin(model)
     if bossHop and type(bossHop.CancelCountdown) == "function" then
         bossHop:CancelCountdown()
     end
+    yieldChristmas()
     session.CollectingBossGift = true
     self.untilAt = os.clock() + 3.0
     self.model = nil
@@ -10375,6 +10375,13 @@ auto:OnChanged(function(on)
     if not on then loot:finish() end
 end)
 
+-- A future spawn on the calendar does not reserve movement.
+local function bossPriority()
+    if session.CollectingBossGift then return true end
+    if not activeBoss() then return false end
+    return session.BossTravelBusy~=nil or session.BossQueueBusy~=nil
+        or combat.CurrentSession~=nil or schedule:HasPendingWork()
+end
 local function bossTick()
     if session.CollectingBossGift then
         local okay, reason = pcall(loot.step, loot, os.clock())
@@ -10448,6 +10455,10 @@ local threshold = shop:AddSlider("ShopCandyThreshold", {
 })
 local shopInfo = shop:AddParagraph({ Title = "Candy", Content = "? / 100,000 · Đang đọc số dư" })
 
+local candyTab = adapter(shopPage:AddTab({ Title = "Candy" }))
+local wallet = candyTab:AddParagraph({Title="Số dư",Content="Chờ dữ liệu ChristmasCandy"})
+local movement = candyTab:AddParagraph({Title="Thay đổi gần nhất",Content="Chưa có dữ liệu"})
+local purchaseState = candyTab:AddParagraph({Title="Tự mua",Content="Đang chờ"})
 local function formatCandy(n)
     return (tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
 end
@@ -10529,7 +10540,24 @@ local function readShopPrices(gui)
     end
 end
 
-local function balance()
+local previousCandy
+local function updateWallet(amount,reason)
+    if amount==nil then
+        previousCandy=nil
+        wallet:SetDesc(reason or "Chờ dữ liệu ChristmasCandy")
+        movement:SetDesc("Chờ số dư mới")
+        return
+    end
+    wallet:SetDesc(formatCandy(amount).." / 100,000")
+    if previousCandy==nil then
+        movement:SetDesc("Đã đọc số dư ban đầu")
+    elseif previousCandy~=amount then
+        local delta=amount-previousCandy
+        movement:SetDesc((delta>0 and "+" or "−")..formatCandy(math.abs(delta)).." Candy")
+    end
+    previousCandy=amount
+end
+local function shopBalance()
     local gui = player:FindFirstChildOfClass("PlayerGui")
     if not gui then return nil end
     local result
@@ -10546,7 +10574,7 @@ local function balance()
         local n = parseCandy(raw)
         if not n then continue end
         if not isGuiVisible(label, gui) then continue end
-        if result and result ~= n then return nil end
+        if result and result ~= n then return nil,"Hai số dư khác nhau · Chờ cập nhật" end
         result = n
     end
     if result ~= nil then
@@ -10554,6 +10582,50 @@ local function balance()
     end
     return result
 end
+
+-- ChristmasCandy is the replicated wallet. Notify alone is display-only.
+local function candyNumber(value)
+    if type(value)=="string" then
+        if not (value:match("^%d+$") or value:match("^%d%d?%d?,%d%d%d$")) then return nil end
+        value=tonumber((value:gsub(",","")))
+    end
+    if type(value)=="number" and value>=0 and value<=100000 and value%1==0 then return value end
+end
+local function balance()
+    local amount=candyNumber(player:GetAttribute("ChristmasCandy"))
+    if amount~=nil then return amount end
+    return shopBalance()
+end
+local function displayCandy()
+    if not session.Running then return end
+    local n=candyNumber(player:GetAttribute("ChristmasCandy"))
+    if n~=nil then updateWallet(n) end
+end
+session:TrackConnection(player:GetAttributeChangedSignal("ChristmasCandy"):Connect(displayCandy))
+displayCandy()
+local candyNotify, candyLink
+local function bindCandy()
+    local event=game:GetService("ReplicatedStorage"):FindFirstChild("ChristmasEvent")
+    local remotes=event and event:FindFirstChild("Remotes")
+    local obj=remotes and remotes:FindFirstChild("Notify")
+    if obj==candyNotify then return end
+    if candyLink then candyLink:Disconnect() end
+    candyNotify,candyLink=nil,nil
+    if not obj or not (obj:IsA("RemoteEvent") or obj:IsA("UnreliableRemoteEvent")) then return end
+    candyNotify=obj
+    candyLink=obj.OnClientEvent:Connect(function(kind,data)
+        if not session.Running or candyNotify~=obj then return end
+        if candyNumber(player:GetAttribute("ChristmasCandy"))~=nil then displayCandy();return end
+        if kind=="CandyChanged" and type(data)=="table" then
+            local n=candyNumber(data.Balance)
+            if n then updateWallet(n);session.lastCandyNotice={at=os.clock(),value=n} end
+        end
+    end)
+end
+session:Own({Destroy=function()
+    if candyLink then candyLink:Disconnect() end
+    candyNotify,candyLink=nil,nil
+end})
 
 local function pickPurchase(amount)
     if amount < threshold.Value then return nil end
@@ -10567,9 +10639,17 @@ local pendingTx = nil
 local lastShopStopNote = nil
 local function shopStep()
     if not session.Running then return end
-    local amount = balance()
+    bindCandy()
+    local amount,reason = balance()
+    local notice=session.lastCandyNotice
+    if not amount and notice and os.clock()-notice.at<4 then
+        updateWallet(notice.value)
+    else
+        updateWallet(amount,reason)
+    end
     if not session.Running then return end
     local function status(note)
+        purchaseState:SetDesc(note)
         local priceNote = ""
         if amount then
             for _, item in ipairs(products) do
@@ -10584,7 +10664,7 @@ local function shopStep()
     local enabled = products[1].toggle.Value or products[2].toggle.Value or products[3].toggle.Value
     if enabled then lastShopStopNote = nil end
     if not session.StartupReady then
-        status(amount and (enabled and "Chờ khởi động xong" or (lastShopStopNote or "Đã tắt mua")) or "Mở shop Santa để đọc Candy")
+        status(amount and (enabled and "Chờ khởi động xong" or (lastShopStopNote or "Đã tắt mua")) or "Chờ dữ liệu ChristmasCandy")
         return
     end
     if session.RestoringSettings then
@@ -10632,7 +10712,7 @@ local function shopStep()
     end
 
     if not amount then
-        status("Mở shop Santa để đọc Candy")
+        status("Chờ dữ liệu ChristmasCandy")
         return
     end
     if not enabled then
@@ -10722,11 +10802,14 @@ session:TrackThread(task.spawn(function()
     while session.Running and game.PlaceId == 8540168650 and _G.__VelvetUICleanup == owner do
         if afk.Value and os.clock() >= nextIdle then pcall(poke) end
         local success, msg = pcall(function()
-            if activeBoss() then
-                if not session.CollectingBossGift then release() end
-                target = nil
+            if session.CollectingBossGift then
                 bossTick()
-            elseif not session:IsDungeonActive() then
+            elseif session.RestoringSettings or session:IsDungeonActive() or session.GameMenuBusy then
+                yieldChristmas()
+            elseif bossPriority() then
+                yieldChristmas()
+                bossTick()
+            else
                 tickChristmas()
             end
         end)
@@ -10737,7 +10820,7 @@ session:TrackThread(task.spawn(function()
                 lastError = msg
             end
         end
-        task.wait(activeBoss() and 0.045 or 0.12)
+        task.wait((session.CollectingBossGift or session.BossQueueBusy or combat.CurrentSession) and 0.045 or 0.12)
     end
     release()
 end))
