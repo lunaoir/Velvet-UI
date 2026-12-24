@@ -1,5 +1,5 @@
 -- Velvet Auto Start | SUR | standalone, run once on join
-if game.PlaceId ~= 8540168650 then return end
+
 local env = type(getgenv) == "function" and getgenv() or _G
 if env.VelvetAutoStartStop then env.VelvetAutoStartStop() end
 local players = game:GetService("Players")
@@ -8,18 +8,38 @@ while not localplr do
     players:GetPropertyChangedSignal("LocalPlayer"):Wait()
     localplr = players.LocalPlayer
 end
-local function notify(title, message)
-    warn("[Velvet Auto Start] " .. title .. " - " .. message)
-end
-
+local createMenu = (function()
+-- Original Luna startup-menu sequence, owned by the current EDU session.
+return function(session,localplr)
+    local self={Running=true,Stops={}}
+    session.StartupReady=false
+    session.GameMenuBusy=true
+    local clearSince=nil
+    local featureState=setmetatable({}, {__newindex=function(_,key,value)
+        if key=="gameMenuBusy" then session.GameMenuBusy=value end
+    end})
+    local engine={}
+    function engine:IsRunning()return self.Owner.Running and self.Menu.Running end
+    engine.Owner=session;engine.Menu=self
+    function engine:OnStop(callback)table.insert(self.Menu.Stops,callback)end
+    function engine:Notify(title,text)warn("[EDU "..title.."] "..tostring(text))end
+    function self:Destroy()
+        if not self.Running then return end
+        self.Running=false
+        for _,callback in ipairs(self.Stops) do pcall(callback) end
+        session.GameMenuBusy=false
+        session.StartupReady=false
+    end
+    session:Own(self)
 -- Startup menu: visible Skip -> hidden -> one second -> Play; then Changelog Close.
 do
     local connection,elapsed,deadline=nil,0,0
+    local scanning=false
     local attempted={}
     local skipWasVisible,pendingPlay,playReadyAt=false,nil,nil
     local function stopMenu()
         if connection then connection:Disconnect();connection=nil end
-        if env.VelvetAutoStartStop == stopMenu then env.VelvetAutoStartStop=nil end
+        featureState.gameMenuBusy=false
     end
     local function caption(object)
         if object:IsA("TextButton") or object:IsA("TextLabel") then
@@ -43,9 +63,14 @@ do
         local position,size=button.AbsolutePosition,button.AbsoluteSize
         local point=Vector2.new(position.X+size.X/2,position.Y+size.Y/2)
         local clear=false
-        for _,hit in ipairs(host:GetGuiObjectsAtPosition(point.X,point.Y)) do
-            if hit==button or hit:IsDescendantOf(button) then clear=true;break end
-            if hit:IsA("GuiButton") or hit.Active then break end
+        local okHits,hits=pcall(function()return host:GetGuiObjectsAtPosition(point.X,point.Y)end)
+        if not okHits or type(hits)~="table" then
+            clear=true
+        else
+            for _,hit in ipairs(hits) do
+                if hit==button or hit:IsDescendantOf(button) then clear=true;break end
+                if hit:IsA("GuiButton") or hit.Active then break end
+            end
         end
         assert(clear,"Nút Play đang bị UI khác che; đóng UI đó rồi chạy lại script.")
         local down,downError=pcall(function()input:SendMouseButton(point,Enum.UserInputType.MouseButton1,true,0)end)
@@ -56,7 +81,7 @@ do
     end
     local function scanMenu()
         local host=localplr:FindFirstChild("PlayerGui")
-        if not host then return end
+        if not host then clearSince=nil;session.StartupReady=false;return end
         local roots,buttons={},{play={},close={},skip={}}
         for _,object in ipairs(host:GetDescendants()) do
             if not visible(object,host) then continue end
@@ -66,9 +91,9 @@ do
             local text=caption(object)
             roots[root][text]=true
             local kind=text
-            if text=="start" and root.Name=="MenuGUI" then kind="play" end
             if text=="skip intro" or object.Name:lower()=="skip" then kind="skip" end
             if kind~="play" and kind~="close" and kind~="skip" then continue end
+            roots[root][kind]=true
             local button=object
             while button and button~=root and not button:IsA("GuiButton") do button=button.Parent end
             if button and button:IsA("GuiButton") and (kind=="play" or button.Active) and button.AbsoluteSize.X>0 and button.AbsoluteSize.Y>0 then
@@ -89,19 +114,36 @@ do
             candidates=skips
         else
             if skipWasVisible then skipWasVisible=false;playReadyAt=os.clock()+1 end
-            for button,root in pairs(buttons.close) do if roots[root].changelogs or roots[root].changelog then table.insert(candidates,button) end end
+            for button,root in pairs(buttons.close) do if roots[root].changelogs then table.insert(candidates,button) end end
         end
         if #candidates==0 then
             for button,root in pairs(buttons.play) do
                 -- Observed in the user's intro report: PlayerGui.MenuGUI.Play.
                 -- Other buttons may carry a Play caption; do not select Help/Gamemodes.
                 if root.Name=="MenuGUI" then
-                    if (button.Name=="Play" or button.Name=="Start") and button.Parent==root then knownPlay[#knownPlay+1]=button end
+                    if button.Name=="Play" and button.Parent==root then knownPlay[#knownPlay+1]=button end
                 elseif roots[root].help and roots[root].gamemodes then table.insert(candidates,button) end
             end
             if #knownPlay>0 then candidates=knownPlay end
         end
-
+        local loadingMenu=false
+        for root,texts in pairs(roots) do
+            local name=root.Name:lower()
+            if (name=="menugui" or name:find("intro",1,true) or name:find("loading",1,true))
+                and (texts.play or texts.skip) then loadingMenu=true;break end
+        end
+        featureState.gameMenuBusy=#candidates>0 or loadingMenu
+        -- Seeing no actionable button once is not proof that the intro finished.
+        -- Wait for the menu to stay clear and for the real character to be ready.
+        local char=localplr.Character
+        local hum=char and char:FindFirstChildOfClass("Humanoid")
+        local root=char and char:FindFirstChild("HumanoidRootPart")
+        local ready=#candidates==0 and not loadingMenu and char and char:IsDescendantOf(workspace)
+            and hum and hum.Health>0 and root and root:IsA("BasePart")
+        if ready then
+            clearSince=clearSince or os.clock()
+            session.StartupReady=os.clock()-clearSince>=.75
+        else clearSince=nil;session.StartupReady=false end
         if #candidates~=1 then pendingPlay=nil;return end
         local button=candidates[1]
         local isPlay=not isSkip and buttons.play[button]~=nil
@@ -115,7 +157,7 @@ do
         if attempt then
             if not attempt.Warned and os.clock()-attempt.At>=5 then
                 attempt.Warned=true
-                notify("Skip / Play / Close","Đã thử bấm nhưng menu vẫn còn hiện. Anh bấm thủ công hoặc chạy lại script để thử lại.")
+                engine:Notify("Skip / Play / Close","Đã thử bấm nhưng menu vẫn còn hiện. Anh bấm thủ công hoặc chạy lại script để thử lại.")
             end
             return
         end
@@ -132,9 +174,14 @@ do
         if (isPlay or isSkip) and type(host.GetGuiObjectsAtPosition)=="function" then
             local p,z=button.AbsolutePosition,button.AbsoluteSize
             local clear=false
-            for _,hit in ipairs(host:GetGuiObjectsAtPosition(p.X+z.X/2,p.Y+z.Y/2)) do
-                if hit==button or hit:IsDescendantOf(button) then clear=true;break end
-                if hit:IsA("GuiButton") or hit.Active then break end
+            local okHits,hits=pcall(host.GetGuiObjectsAtPosition,host,p.X+z.X/2,p.Y+z.Y/2)
+            if not okHits or type(hits)~="table" then
+                clear=true
+            else
+                for _,hit in ipairs(hits) do
+                    if hit==button or hit:IsDescendantOf(button) then clear=true;break end
+                    if hit:IsA("GuiButton") or hit.Active then break end
+                end
             end
             -- No input was sent. Poll again if a temporary overlay moves away.
             if not clear then return end
@@ -175,20 +222,59 @@ do
             end
             firesignal(signal)
         end)
-        if ok and buttons.close[button] and not visible(button,host) then stopMenu() end
-        if not ok then notify("Skip / Play / Close",tostring(err).." Anh bấm nút game thủ công nhé.") end
+        if not ok then engine:Notify("Skip / Play / Close",tostring(err).." Anh bấm nút game thủ công nhé.") end
     end
+    local scanErrors,scanErrorWarned=0,false
     local function startMenu()
         stopMenu();attempted={};elapsed=0;deadline=os.clock()+60
         skipWasVisible,pendingPlay,playReadyAt=false,nil,nil
+        scanErrors=0;scanErrorWarned=false
         connection=game:GetService("RunService").Heartbeat:Connect(function(dt)
-            if env.VelvetAutoStartStop ~= stopMenu or os.clock()>=deadline then stopMenu();return end
+            if not engine:IsRunning() then stopMenu();return end
+            if scanning then return end
+            if os.clock()>=deadline then
+                if session.StartupReady then stopMenu();return end
+                deadline=os.clock()+60
+                engine:Notify("Skip / Play","Menu chưa xong: vẫn chờ, chưa cho TP. Anh có thể bấm nút game thủ công.")
+            end
             elapsed+=dt;if elapsed<.25 then return end;elapsed=0
+            scanning=true
             local ok,err=pcall(scanMenu)
-            if not ok then stopMenu();notify("Play / Close",tostring(err)) end
+            scanning=false
+            if not engine:IsRunning() then return end
+            if not ok then
+                scanErrors+=1
+                featureState.gameMenuBusy=false
+                elapsed=-.75
+                if not scanErrorWarned then scanErrorWarned=true;engine:Notify("Play / Close",tostring(err)) end
+                if scanErrors>=2 then
+                    local char=localplr.Character
+                    local hum=char and char:FindFirstChildOfClass("Humanoid")
+                    local root=char and char:FindFirstChild("HumanoidRootPart")
+                    if char and char:IsDescendantOf(workspace) and hum and hum.Health>0 and root and root:IsA("BasePart") then
+                        session.StartupReady=true
+                        stopMenu()
+                    end
+                end
+            elseif session.StartupReady then stopMenu() end
         end)
     end
     startMenu()
-    env.VelvetAutoStartStop=stopMenu
-
+    engine:OnStop(stopMenu)
 end
+
+
+return self
+end
+end)()
+local session = {Running=true}
+function session:Own(menu)
+    self.menu=menu
+end
+local function stop()
+    session.Running=false
+    if session.menu then session.menu:Destroy() end
+    if env.VelvetAutoStartStop==stop then env.VelvetAutoStartStop=nil end
+end
+env.VelvetAutoStartStop=stop
+createMenu(session,localplr)
