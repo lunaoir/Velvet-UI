@@ -1203,7 +1203,6 @@ function Velvet:CreateWindow(config)
 
 	local connections = {}
 	local activeTweens = {}
-	local transitionTweens = {}
 	local dropdownTweens = {}
 	local miniHoverTweens = {}
 	local tabTweens = {}
@@ -4218,139 +4217,107 @@ function Velvet:CreateWindow(config)
 		return Vector2.new(pos.X, pos.Y), Vector2.new(currentLayout.SpineW * currentLayout.Scale, currentLayout.WinH * currentLayout.Scale)
 	end
 
-	openMenu = function(fromMini)
-		if destroyed then
-			return
+	do
+		local function ease(value)
+			local t = math.clamp(value, 0, 1)
+			return t * t * (3 - 2 * t)
 		end
-		endAllDrags()
-		transitionToken += 1
-		local myToken = transitionToken
-		cancelTweenList(transitionTweens)
-		cancelTweenList(miniHoverTweens)
-		closeDropdown(false)
 
-		state.mode = "Open"
-		state.miniHovered = false
-		local isPortrait = (currentLayout.Profile == "MobilePortrait")
-		local targetPos = clampWindowPos(state.windowPos or getDefaultWindowPos(currentLayout), currentLayout)
-		state.windowPos = targetPos
-		windowRoot.Position = UDim2.fromOffset(targetPos.X, targetPos.Y)
-
-		local function beginUnfold()
-			if myToken ~= transitionToken or destroyed then
-				return
-			end
-			transitionSpine.Visible = false
-			miniContainer.Visible = false
-			windowRoot.Visible = true
-			if isPortrait then
-				windowClip.Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.HeaderH)
-				rightRevealMask.Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.WinH)
-				playTween(windowClip, TIMINGS.OpenUnfold, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.WinH) }, transitionTweens)
+		local function reveal(amount)
+			local layout = currentLayout
+			local width, height = layout.WinW, layout.WinH
+			if layout.Profile == "MobilePortrait" then
+				height = layout.HeaderH + (height - layout.HeaderH) * amount
 			else
-				windowClip.Size = UDim2.fromOffset(currentLayout.SpineW, currentLayout.WinH)
-				rightRevealMask.Size = UDim2.fromOffset(0, currentLayout.WinH)
-				playTween(windowClip, TIMINGS.OpenUnfold, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.WinH) }, transitionTweens)
-				playTween(rightRevealMask, TIMINGS.OpenUnfold, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(currentLayout.RightW, currentLayout.WinH) }, transitionTweens)
-				mainVelvet.TriggerSheen()
+				width = layout.SpineW + (width - layout.SpineW) * amount
 			end
+			windowClip.Size = UDim2.fromOffset(width, height)
+			rightRevealMask.Size = UDim2.fromOffset(layout.RightW, layout.WinH)
 		end
 
-		if fromMini then
-			miniScale.Scale = 1
-			local pressTw = playTween(miniScale, TIMINGS.PressShrink, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 0.96 }, transitionTweens)
-			local function glide()
-				if myToken ~= transitionToken or destroyed then
-					return
-				end
+		local function transition(opening, fromMini)
+			if destroyed then return end
+			transitionToken += 1
+			local token = transitionToken
+			state.mode = opening and "Open" or "Minimized"
+			local press = fromMini and TIMINGS.PressShrink or 0
+			local glide = opening and (fromMini and TIMINGS.OpenSpineMove or 0) or TIMINGS.MinimizeToCard
+			local fold = opening and TIMINGS.OpenUnfold or TIMINGS.MinimizeRetract
+			local duration = press + glide + fold
+
+			local function finish()
+				if destroyed or token ~= transitionToken then return end
+				transitionToken += 1
+				transitionSpine.Visible = false
 				miniScale.Scale = 1
-				local sp, ss = getWindowTargetSpineRect()
-				local mp = state.miniPos or getDefaultMiniPos(currentLayout)
-				setMiniHover(false, true)
-				miniContainer.Visible = false
-				windowRoot.Visible = false
+				windowRoot.Visible = opening
+				miniContainer.Visible = not opening
+				reveal(1)
+				if not opening then setMiniHover(false, true) end
+			end
 
-				transitionVelvet.SetAssetKey(getTheme().SpineKey)
+			-- Also recover when rendering is suspended during a transition.
+			task.delay(duration + 0.2, finish)
+			local function animate()
+				endAllDrags()
+				cancelTweenList(miniHoverTweens)
+				closeDropdown(false)
+				state.miniHovered = false
+				local pos = clampWindowPos(state.windowPos or getDefaultWindowPos(currentLayout), currentLayout)
+				state.windowPos = pos
+				windowRoot.Position = UDim2.fromOffset(pos.X, pos.Y)
+				local layout = currentLayout
+				local spinePos, spineSize = getWindowTargetSpineRect()
+				local mini = state.miniPos or getDefaultMiniPos(layout)
+				local theme = getTheme()
+				transitionVelvet.SetAssetKey(theme.SpineKey)
 				transitionVelvet.RefreshThemeColors()
-				transitionSpine.BackgroundColor3 = getTheme().VelvetBase
-				transitionSpine.Position = UDim2.fromOffset(mp.X, mp.Y)
-				transitionSpine.Size = UDim2.fromOffset(currentLayout.MiniW, currentLayout.MiniH)
-				transitionBorder.Color = getTheme().MiniBorder
-				transitionSpine.Visible = true
-
-				local gTw = playTween(transitionSpine, TIMINGS.OpenSpineMove, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Position = UDim2.fromOffset(sp.X, sp.Y), Size = UDim2.fromOffset(ss.X, ss.Y) }, transitionTweens)
-				playTween(transitionBorder, TIMINGS.OpenSpineMove, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Color = getTheme().OuterBorder }, transitionTweens)
-				if gTw then
-					gTw.Completed:Connect(function()
-						if myToken == transitionToken and not destroyed then
-							beginUnfold()
+				transitionSpine.BackgroundColor3 = theme.VelvetBase
+				local frames = game:GetService("RunService").RenderStepped
+				local start = os.clock()
+				local sheenStarted = false
+				while not destroyed and token == transitionToken and layout == currentLayout do
+					local elapsed = os.clock() - start
+					if elapsed >= duration then break end
+					local movingCard = opening and elapsed < press + glide or not opening and elapsed >= fold
+					miniContainer.Visible = elapsed < press
+					transitionSpine.Visible = movingCard and elapsed >= press
+					windowRoot.Visible = not movingCard
+					if elapsed < press then
+						miniScale.Scale = 1 - 0.04 * math.sin(math.pi * elapsed / press)
+					elseif movingCard then
+						local t = opening and ease((elapsed - press) / glide) or 1 - ease((elapsed - fold) / glide)
+						local x = mini.X + (spinePos.X - mini.X) * t
+						local y = mini.Y + (spinePos.Y - mini.Y) * t
+						transitionSpine.Position = UDim2.fromOffset(x, y - 8 * math.sin(math.pi * t))
+						transitionSpine.Size = UDim2.fromOffset(
+							layout.MiniW + (spineSize.X - layout.MiniW) * t,
+							layout.MiniH + (spineSize.Y - layout.MiniH) * t
+						)
+						transitionBorder.Color = theme.MiniBorder:Lerp(theme.OuterBorder, t)
+					else
+						reveal(opening and ease((elapsed - press - glide) / fold) or 1 - ease(elapsed / fold))
+						if opening and not sheenStarted and layout.Profile ~= "MobilePortrait" then
+							sheenStarted = true
+							mainVelvet.TriggerSheen()
 						end
-					end)
+					end
+					frames:Wait()
 				end
 			end
-			if pressTw then
-				pressTw.Completed:Connect(glide)
-			else
-				glide()
-			end
-		else
-			beginUnfold()
-		end
-	end
-
-	minimizeMenu = function()
-		if destroyed then
-			return
-		end
-		endAllDrags()
-		transitionToken += 1
-		local myToken = transitionToken
-		cancelTweenList(transitionTweens)
-		closeDropdown(false)
-
-		state.mode = "Minimized"
-		state.miniHovered = false
-		local isPortrait = (currentLayout.Profile == "MobilePortrait")
-		local rTw
-		if isPortrait then
-			rTw = playTween(windowClip, TIMINGS.MinimizeRetract, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.HeaderH) }, transitionTweens)
-		else
-			playTween(rightRevealMask, TIMINGS.MinimizeRetract, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(0, currentLayout.WinH) }, transitionTweens)
-			rTw = playTween(windowClip, TIMINGS.MinimizeRetract, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(currentLayout.SpineW, currentLayout.WinH) }, transitionTweens)
+			task.spawn(function()
+				if destroyed or token ~= transitionToken then return end
+				local ok, reason = pcall(animate)
+				finish()
+				if not ok then warn("[Velvet UI] " .. tostring(reason)) end
+			end)
 		end
 
-		local function returnGlide()
-			if myToken ~= transitionToken or destroyed then
-				return
-			end
-			local sp, ss = getWindowTargetSpineRect()
-			local mp = state.miniPos or getDefaultMiniPos(currentLayout)
-			windowRoot.Visible = false
-			transitionVelvet.SetAssetKey(getTheme().SpineKey)
-			transitionVelvet.RefreshThemeColors()
-			transitionSpine.BackgroundColor3 = getTheme().VelvetBase
-			transitionSpine.Position = UDim2.fromOffset(sp.X, sp.Y)
-			transitionSpine.Size = UDim2.fromOffset(ss.X, ss.Y)
-			transitionBorder.Color = getTheme().OuterBorder
-			transitionSpine.Visible = true
-
-			local bTw = playTween(transitionSpine, TIMINGS.MinimizeToCard, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Position = UDim2.fromOffset(mp.X, mp.Y), Size = UDim2.fromOffset(currentLayout.MiniW, currentLayout.MiniH) }, transitionTweens)
-			playTween(transitionBorder, TIMINGS.MinimizeToCard, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Color = getTheme().MiniBorder }, transitionTweens)
-			if bTw then
-				bTw.Completed:Connect(function()
-					if myToken == transitionToken and not destroyed then
-						transitionSpine.Visible = false
-						miniScale.Scale = 1
-						setMiniHover(false, true)
-						miniContainer.Visible = true
-					end
-				end)
-			end
+		openMenu = function(fromMini)
+			transition(true, fromMini)
 		end
-		if rTw then
-			rTw.Completed:Connect(returnGlide)
-		else
-			returnGlide()
+		minimizeMenu = function()
+			transition(false, false)
 		end
 	end
 
@@ -4370,7 +4337,6 @@ function Velvet:CreateWindow(config)
 		sheenToken += 1
 
 		cancelTweenList(activeTweens)
-		cancelTweenList(transitionTweens)
 		cancelTweenList(dropdownTweens)
 		cancelTweenList(miniHoverTweens)
 		cancelTweenList(tabTweens)
