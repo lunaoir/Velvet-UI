@@ -6696,7 +6696,13 @@ return function(tab, options, fluent, session)
         setStatus(tostring(reason) .. " · Thử lại sau " .. math.ceil(waitSec) .. "s")
     end
 
+    local function rejoinBusy()
+        local rejoin=env.EDUAutoRejoinV1
+        return rejoin and rejoin.IsRecovering and rejoin:IsRecovering()
+    end
+
     local function executeHop(reason)
+        if rejoinBusy() then return false end
         if session.CollectingBossGift or not session.StartupReady then return false end
         if not current() or self.InFlight or self.Teleporting or self.PendingTeleportAt then return false end
         if inVipServer() then
@@ -6723,12 +6729,14 @@ return function(tab, options, fluent, session)
                     error("Chờ Settings_Persistence sẵn sàng")
                 end
                 if not current() or generation ~= myGen then return end
+                if rejoinBusy() then self.InFlight=false;cancelCountdown();return end
 
                 local targetJob = nil
                 if type(teleport.TeleportToPlaceInstance) == "function" and (self.Attempts % 3 ~= 0) then
                     targetJob = pickPublicServer(epochNow())
                 end
                 if not current() or generation ~= myGen then return end
+                if rejoinBusy() then self.InFlight=false;cancelCountdown();return end
                 if session.CollectingBossGift then
                     self.InFlight = false
                     cancelCountdown()
@@ -6794,6 +6802,11 @@ return function(tab, options, fluent, session)
 
     function self:Step(now)
         if not current() then return end
+        if rejoinBusy() then
+            cancelCountdown()
+            setStatus("Chờ xử lý mất kết nối / rejoin")
+            return
+        end
         if session.CollectingBossGift then
             cancelCountdown()
             setStatus("Chờ nhặt Blue Gift sau Boss · Tạm giữ server")
@@ -7016,7 +7029,7 @@ return function(tab,options,fluent,session)
     local teleport=game:GetService("TeleportService")
     local toggle=tab:AddToggle("EDUAutoRejoin",{Title="Tự rejoin khi mất kết nối / bị kick",Default=false})
     local label=tab:AddParagraph({Title="Auto Rejoin",Content="Đã tắt"})
-    local self={Running=true,Connections={},Generation=0,Attempts=0,FailedJobIds={},FailedCount=0}
+    local self={Running=true,Connections={},Generation=0,Attempts=0}
     env.EDUAutoRejoinV1=self;session:Own(self)
     local lastText,elapsed=nil,0
     local function current()
@@ -7031,74 +7044,16 @@ return function(tab,options,fluent,session)
         local kind="Unknown"
         if okId and type(id)=="string" and id~="" or okOwner and type(owner)=="number" and owner>0 then
             kind="Private"
-        elseif okId and id=="" and okOwner and owner==0 then kind="Public" end
+        end
         local place=tonumber(game.PlaceId)
         local job=type(game.JobId)=="string" and game.JobId or ""
-        if kind=="Public" and job=="" then kind="Unknown" end
         return {Kind=kind,PlaceId=place,JobId=job}
     end
     -- Snapshot while connected, never infer public from missing/failed properties after a kick.
     self.Identity=captureIdentity()
-    local cached=globalEnv.EDURejoinOriginV2
-    if type(cached)=="table" and cached.PlaceId==self.Identity.PlaceId
-        and (cached.JobId==self.Identity.JobId or cached.Kind=="Private" and self.Identity.JobId=="")
-        and (cached.Kind=="Private" or cached.Kind=="Public") then
-        self.Identity={Kind=cached.Kind,PlaceId=cached.PlaceId,JobId=cached.JobId}
-    end
     globalEnv.EDURejoinOriginV2=self.Identity
     globalEnv.EDURejoinSequenceV2=(tonumber(globalEnv.EDURejoinSequenceV2) or 0)+1
     self.RequestPrefix=tostring(globalEnv.EDURejoinSequenceV2)..":"
-    local function markFailedJob(jobId)
-        if type(jobId)~="string" or jobId=="" then return end
-        if self.FailedCount>=40 then table.clear(self.FailedJobIds);self.FailedCount=0 end
-        if not self.FailedJobIds[jobId] then self.FailedJobIds[jobId]=true;self.FailedCount+=1 end
-    end
-    local function fetchUrl(url)
-        if type(game.HttpGet)=="function" then
-            local ok,body=pcall(function()return game:HttpGet(url)end)
-            if ok and type(body)=="string" and body~="" then return body end
-        end
-        local req=(type(request)=="function" and request) or (type(http_request)=="function" and http_request)
-            or (syn and type(syn.request)=="function" and syn.request) or (http and type(http.request)=="function" and http.request)
-        if req then
-            local ok,resp=pcall(req,{Url=url,Method="GET"})
-            if ok and type(resp)=="table" and type(resp.Body)=="string" and resp.Body~="" then return resp.Body end
-        end
-        return nil
-    end
-    local function pickHealthyServer(avoidSet)
-        local placeId=tonumber(game.PlaceId)
-        if not placeId or placeId<=0 then return nil end
-        local okHttp,http=pcall(game.GetService,game,"HttpService")
-        if not okHttp or not http or type(http.JSONDecode)~="function" then return nil end
-        local url="https://games.roblox.com/v1/games/"..tostring(placeId).."/servers/Public?sortOrder=Asc&limit=50&excludeFullGames=true"
-        local body=fetchUrl(url)
-        if type(body)~="string" or body=="" then return nil end
-        local okDec,decoded=pcall(http.JSONDecode,http,body)
-        if not okDec or type(decoded)~="table" or type(decoded.data)~="table" then return nil end
-        local currentJob=tostring(game.JobId or "")
-        local roomy,fallback={},{}
-        for _,item in ipairs(decoded.data) do
-            if type(item)=="table" and type(item.id)=="string" and item.id~=""
-                and item.id~=currentJob and not (avoidSet and avoidSet[item.id]) then
-                local playing=tonumber(item.playing) or 0
-                local maxPlr=tonumber(item.maxPlayers) or 0
-                if playing>=1 and maxPlr>playing then
-                    local rec={id=item.id,playing=playing,ping=tonumber(item.ping) or 999}
-                    if maxPlr-playing>=2 then roomy[#roomy+1]=rec else fallback[#fallback+1]=rec end
-                end
-            end
-        end
-        local list=#roomy>0 and roomy or fallback
-        if #list==0 then return nil end
-        table.sort(list,function(a,b)
-            if a.ping~=b.ping then return a.ping<b.ping end
-            return a.playing<b.playing
-        end)
-        local pick=list[math.random(1,math.min(#list,3))]
-        return pick and pick.id or nil
-    end
-
     local function revoke()
         self.Generation+=1
         local attempt=self.Active;self.Active=nil
@@ -7113,7 +7068,6 @@ return function(tab,options,fluent,session)
     end
     local function fail(attempt,text,now,minWait)
         if self.Active~=attempt or attempt.Settled then return end
-        if attempt.Identity.Kind=="Public" then markFailedJob(attempt.TargetJobId) end
         revoke()
         if self.Attempts>=8 then
             self.Blocked=true
@@ -7122,7 +7076,7 @@ return function(tab,options,fluent,session)
         end
         local delay=math.max(minWait or 0,math.min(5*2^math.min(self.Attempts-1,4),60))
         self.NextAt=now+delay
-        local note=attempt.Identity.Kind=="Public" and "" or " · Không chuyển public; JobId chỉ thử lại phiên cũ"
+        local note=" · Chỉ thử lại JobId phiên đã lưu"
         status(text..note.." · Thử lại sau "..math.ceil(delay).."s")
     end
     local function visible(object)
@@ -7151,8 +7105,8 @@ return function(tab,options,fluent,session)
     local function attempt(now)
         local identity=self.Identity
         if not identity.PlaceId or identity.PlaceId<=0 then self.Blocked=true;status("Chưa xác định PlaceId; chưa rejoin");return end
-        if identity.Kind~="Public" and identity.JobId=="" then
-            self.Blocked=true;status("VIP / chưa rõ loại server: thiếu JobId phiên cũ; không chuyển public");return
+        if identity.JobId=="" then
+            self.Blocked=true;status("Thiếu JobId phiên cũ · Chưa thể rejoin đúng phiên");return
         end
         self.Attempts+=1;self.Generation+=1
         local active={Token=self.Generation,RequestId=self.RequestPrefix..self.Generation,Identity=identity,At=now,Phase="Preparing",Settled=false}
@@ -7170,32 +7124,24 @@ return function(tab,options,fluent,session)
                 end
                 if not allowed() then return end
                 local target=identity.JobId
-                if identity.Kind=="Public" then
-                    target=pickHealthyServer(self.FailedJobIds) or identity.JobId
-                end
-                if not allowed() then return end
                 active.TargetJobId=target;active.Phase="Requested";active.RequestedAt=os.clock()
                 local dashboard=env.EDUHubDashboardV1
                 if dashboard and type(dashboard.RecordRejoin)=="function"then
-                    pcall(dashboard.RecordRejoin,dashboard,identity.Kind=="Public" and "Rejoin Server Public" or "Rejoin phiên VIP / chưa rõ")
+                    pcall(dashboard.RecordRejoin,dashboard,"Rejoin đúng phiên đã lưu")
                 end
-                if identity.Kind~="Public" then
-                    status("Đang yêu cầu về phiên VIP / chưa rõ loại server · Không fallback public. Phiên đóng cần quyền vào VIP hợp lệ")
-                    assert(type(teleport.TeleportToPlaceInstance)=="function","Executor chưa hỗ trợ vào lại phiên")
-                    teleport:TeleportToPlaceInstance(identity.PlaceId,target,player,"",{EDURejoinAttempt=active.RequestId})
-                elseif target~="" and type(teleport.TeleportToPlaceInstance)=="function" then
-                    status("Đang yêu cầu chuyển server public · Lần "..self.Attempts)
-                    teleport:TeleportToPlaceInstance(identity.PlaceId,target,player,"",{EDURejoinAttempt=active.RequestId})
-                else
-                    status("Đang yêu cầu rejoin public · Lần "..self.Attempts)
-                    teleport:Teleport(identity.PlaceId,player,{EDURejoinAttempt=active.RequestId})
-                end
+                status("Đang yêu cầu về phiên đã lưu · Lần "..self.Attempts)
+                assert(type(teleport.TeleportToPlaceInstance)=="function","Executor chưa hỗ trợ vào lại phiên")
+                teleport:TeleportToPlaceInstance(identity.PlaceId,target,player,"",{EDURejoinAttempt=active.RequestId})
                 -- A successful call means only that the request was submitted. Watchdog remains armed.
             end)
             if allowed() and not ok then fail(active,tostring(why),os.clock()) end
             active.Thread=nil
         end)
         task.spawn(active.Thread)
+    end
+    function self:IsRecovering()
+        if not current() then return false end
+        return self.Active~=nil or disconnected()
     end
     function self:Step(now)
         if not current() then self:Destroy();return end
@@ -7214,7 +7160,7 @@ return function(tab,options,fluent,session)
                 local identity=captureIdentity()
                 if identity.Kind~="Unknown" then self.Identity=identity;globalEnv.EDURejoinOriginV2=identity end
             end
-            status(readable and "Đang theo dõi mất kết nối / kick · "..self.Identity.Kind or "Executor chưa đọc được thông báo mất kết nối")
+            status(readable and "Đang theo dõi mất kết nối / kick · Giữ đúng phiên" or "Executor chưa đọc được thông báo mất kết nối")
             return
         end
         if self.Blocked then return end
@@ -7262,7 +7208,7 @@ return function(tab,options,fluent,session)
         if not self.Running then return end
         self.Running=false;clear()
         for _,connection in ipairs(self.Connections)do connection:Disconnect() end
-        table.clear(self.Connections);table.clear(self.FailedJobIds)
+        table.clear(self.Connections)
         if env.EDUAutoRejoinV1==self then env.EDUAutoRejoinV1=nil end
     end
     return self
@@ -7849,38 +7795,7 @@ return function(tab,options,session,fluent,player)
         if events:IsA("Tool") then return "Tool" end
         return nil
     end
-    -- Built-in verified profiles (captured live via Cobalt).
-    -- Note: On HWMR, M1 is NormalPunch under the hood, exposed as "M1" in UI.
-    local profiles={
-        HWAnubis={
-            Moves={
-                {Name="M1",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="CursedSlash",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="FlamingEngetsu",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="SpitroastSentence",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="DealWithTheDevil",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="VolcanicMeteors",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="DemonicAppetite",Action="InitiateMove",StartState="Start",EndState="End",Hold=8,ArgCount=4},
-                {Name="WildfireCyclone",Action="InitiateMove",StartState="Start",EndState="End",Hold=.3,ArgCount=4},
-            },
-            Summon={Action="InitiateMove",Name="SummonStand",StartState="Start",ArgCount=4},
-        },
-        HWMR={
-            Moves={
-                {Name="M1",RemoteName="NormalPunch",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="PowerPunch",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="BurningBarrage",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="LowSwipe",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="IgnitedChokehold",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="DragonOfTheWest",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="FlamingPillars",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="UndeadChariot",Action="InitiateMove",StartState="Start",ArgCount=4},
-                {Name="BlazingSkulls",Action="InitiateMove",StartState="Start",Aim=true,ArgCount=4},
-                {Name="ReleaseThePhoenix",Action="InitiateMove",StartState="Start",Aim=true,ArgCount=4},
-            },
-            Summon={Action="InitiateMove",Name="SummonStand",StartState="Start",ArgCount=4},
-        },
-    }
+    local profiles={}
     local function isBasicPunch(name)
         return name=="M1" or name=="NormalPunch"
     end
