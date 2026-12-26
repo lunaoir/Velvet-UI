@@ -4334,7 +4334,7 @@ function Velvet:CreateWindow(config)
 			transitionBorder.Color = getTheme().OuterBorder
 			transitionSpine.Visible = true
 
-			local bTw = playTween(transitionSpine, TIMINGS.MinimizeToCard, Enum.EasingStyle.Sine, Enum.EasingDirection.InOutOut, { Position = UDim2.fromOffset(mp.X, mp.Y), Size = UDim2.fromOffset(currentLayout.MiniW, currentLayout.MiniH) }, transitionTweens)
+			local bTw = playTween(transitionSpine, TIMINGS.MinimizeToCard, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Position = UDim2.fromOffset(mp.X, mp.Y), Size = UDim2.fromOffset(currentLayout.MiniW, currentLayout.MiniH) }, transitionTweens)
 			playTween(transitionBorder, TIMINGS.MinimizeToCard, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Color = getTheme().MiniBorder }, transitionTweens)
 			if bTw then
 				bTw.Completed:Connect(function()
