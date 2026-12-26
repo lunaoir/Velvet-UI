@@ -794,22 +794,22 @@ local function normalizeTheme(raw)
 end
 
 local TIMINGS = {
-	MiniHoverOpen = 0.200,
-	MiniHoverClose = 0.160,
-	PressShrink = 0.065,
-	OpenSpineMove = 0.215,
-	OpenUnfold = 0.255,
+	MiniHoverOpen = 0.340,
+	MiniHoverClose = 0.300,
+	PressShrink = 0.120,
+	OpenSpineMove = 0.440,
+	OpenUnfold = 0.580,
 	RowFade = 0.155,
-	SheenSweep = 0.520,
-	HoverFast = 0.115,
-	NavSwitch = 0.180,
-	ToggleSlide = 0.170,
-	DropdownToggle = 0.170,
-	TabSwitch = 0.190,
-	ThemeSwap = 0.190,
+	SheenSweep = 1.100,
+	HoverFast = 0.200,
+	NavSwitch = 0.340,
+	ToggleSlide = 0.300,
+	DropdownToggle = 0.340,
+	TabSwitch = 0.340,
+	ThemeSwap = 0.440,
 	MinimizeRowsFade = 0.085,
-	MinimizeRetract = 0.165,
-	MinimizeToCard = 0.160,
+	MinimizeRetract = 0.420,
+	MinimizeToCard = 0.480,
 }
 
 local DRAG_THRESHOLD_MOUSE = 5
@@ -1704,7 +1704,7 @@ function Velvet:CreateWindow(config)
 				sheen.BackgroundColor3 = getTheme().SheenColor
 				sheen.Visible = true
 				sheen.Position = UDim2.new(-0.85, 0, -0.2, 0)
-				local tw = playTween(sheen, TIMINGS.SheenSweep, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+				local tw = playTween(sheen, TIMINGS.SheenSweep, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, {
 					Position = UDim2.new(1.25, 0, -0.2, 0),
 				})
 				if tw then
@@ -2188,7 +2188,7 @@ function Velvet:CreateWindow(config)
 		state.openDropdownId = nil
 		if activeObj then
 			local th = getTheme()
-			playTween(activeObj.Chevron.Frame, TIMINGS.DropdownToggle, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+			playTween(activeObj.Chevron.Frame, TIMINGS.DropdownToggle, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, {
 				Rotation = 0,
 			}, dropdownTweens)
 			for _, p in ipairs(activeObj.Chevron.Parts) do
@@ -2208,7 +2208,7 @@ function Velvet:CreateWindow(config)
 			return
 		end
 		if animate then
-			local tw = playTween(dropdownMenuClip, TIMINGS.DropdownToggle * 0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.In, {
+			local tw = playTween(dropdownMenuClip, TIMINGS.DropdownToggle * 0.85, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, {
 				Size = UDim2.fromOffset(dropdownMenuClip.Size.X.Offset, 0),
 			}, dropdownTweens)
 			if tw then
@@ -2355,7 +2355,7 @@ function Velvet:CreateWindow(config)
 			end)
 		end
 
-		playTween(ctrlObj.Chevron.Frame, TIMINGS.DropdownToggle, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+		playTween(ctrlObj.Chevron.Frame, TIMINGS.DropdownToggle, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, {
 			Rotation = 180,
 		}, dropdownTweens)
 		for _, p in ipairs(ctrlObj.Chevron.Parts) do
@@ -2366,7 +2366,7 @@ function Velvet:CreateWindow(config)
 		playTween(ctrlObj.Stroke, TIMINGS.HoverFast, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
 			Color = th.DropdownBorderActive,
 		}, dropdownTweens)
-		playTween(dropdownMenuClip, TIMINGS.DropdownToggle, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, {
+		playTween(dropdownMenuClip, TIMINGS.DropdownToggle, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, {
 			Size = UDim2.fromOffset(menuW, menuH),
 			Position = UDim2.fromOffset(targetX, targetY),
 		}, dropdownTweens)
@@ -2504,11 +2504,11 @@ function Velvet:CreateWindow(config)
 		function row.refreshSlider(animate)
 			local th = getTheme()
 			if animate then
-				playTween(rail, TIMINGS.ThemeSwap, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundColor3 = th.ToggleOff }, themeTweens)
-				playTween(railStroke, TIMINGS.ThemeSwap, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Color = th.ToggleOffStroke }, themeTweens)
-				playTween(fill, TIMINGS.ThemeSwap, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundColor3 = th.ToggleOn }, themeTweens)
-				playTween(thumb, TIMINGS.ThemeSwap, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundColor3 = th.KnobOn }, themeTweens)
-				playTween(label, TIMINGS.ThemeSwap, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { TextColor3 = th.TextPrimary }, themeTweens)
+				playTween(rail, TIMINGS.ThemeSwap, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { BackgroundColor3 = th.ToggleOff }, themeTweens)
+				playTween(railStroke, TIMINGS.ThemeSwap, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Color = th.ToggleOffStroke }, themeTweens)
+				playTween(fill, TIMINGS.ThemeSwap, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { BackgroundColor3 = th.ToggleOn }, themeTweens)
+				playTween(thumb, TIMINGS.ThemeSwap, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { BackgroundColor3 = th.KnobOn }, themeTweens)
+				playTween(label, TIMINGS.ThemeSwap, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { TextColor3 = th.TextPrimary }, themeTweens)
 			else
 				rail.BackgroundColor3 = th.ToggleOff
 				railStroke.Color = th.ToggleOffStroke
@@ -2831,11 +2831,11 @@ function Velvet:CreateWindow(config)
 				local bg = (hovered and not isOpen) and th.DropdownBgHover or th.DropdownBg
 				local st = (isOpen or hovered) and th.DropdownBorderActive or th.DropdownBorder
 				if animate then
-					playTween(btn, TIMINGS.ThemeSwap, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundColor3 = bg }, themeTweens)
-					playTween(stroke, TIMINGS.ThemeSwap, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Color = st }, themeTweens)
-					playTween(valueLabel, TIMINGS.ThemeSwap, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { TextColor3 = th.TextPrimary }, themeTweens)
+					playTween(btn, TIMINGS.ThemeSwap, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { BackgroundColor3 = bg }, themeTweens)
+					playTween(stroke, TIMINGS.ThemeSwap, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Color = st }, themeTweens)
+					playTween(valueLabel, TIMINGS.ThemeSwap, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { TextColor3 = th.TextPrimary }, themeTweens)
 					for _, p in ipairs(chevron.Parts) do
-						playTween(p, TIMINGS.ThemeSwap, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundColor3 = isOpen and th.TextPrimary or th.TextSecondary }, themeTweens)
+						playTween(p, TIMINGS.ThemeSwap, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { BackgroundColor3 = isOpen and th.TextPrimary or th.TextSecondary }, themeTweens)
 					end
 				else
 					btn.BackgroundColor3 = bg
@@ -3191,7 +3191,7 @@ function Velvet:CreateWindow(config)
 			end
 			tabIndicator.Visible = true
 			if animate then
-				playTween(tabIndicator, TIMINGS.TabSwitch, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+				playTween(tabIndicator, TIMINGS.TabSwitch, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, {
 					Position = UDim2.fromOffset(tabObj.XOffset, 29),
 					Size = UDim2.fromOffset(tabObj.Width, 2),
 				}, tabTweens)
@@ -3215,7 +3215,7 @@ function Velvet:CreateWindow(config)
 				if immediate then
 					t.Label.TextColor3 = sel and th.TextPrimary or th.TextSecondary
 				else
-					playTween(t.Label, TIMINGS.TabSwitch, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+					playTween(t.Label, TIMINGS.TabSwitch, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, {
 						TextColor3 = sel and th.TextPrimary or th.TextSecondary,
 					}, tabTweens)
 				end
@@ -3478,10 +3478,10 @@ function Velvet:CreateWindow(config)
 				p.PortraitPill.BackgroundColor3 = th.ActiveNavLeft
 				p.PortraitPill.BackgroundTransparency = sel and 0.15 or 1
 			else
-				playTween(p.NavLabel, TIMINGS.NavSwitch, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { TextColor3 = col }, hoverTweens)
+				playTween(p.NavLabel, TIMINGS.NavSwitch, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { TextColor3 = col }, hoverTweens)
 				setIconColor(p.NavIcon, col, playTween, TIMINGS.NavSwitch, hoverTweens)
 				setIconColor(p.PortraitIcon, col, playTween, TIMINGS.NavSwitch, hoverTweens)
-				playTween(p.PortraitPill, TIMINGS.NavSwitch, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+				playTween(p.PortraitPill, TIMINGS.NavSwitch, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, {
 					BackgroundColor3 = th.ActiveNavLeft,
 					BackgroundTransparency = sel and 0.15 or 1,
 				}, hoverTweens)
@@ -3495,7 +3495,7 @@ function Velvet:CreateWindow(config)
 				if immediate then
 					activeNavStrip.Position = UDim2.fromOffset(0, targetY)
 				else
-					playTween(activeNavStrip, TIMINGS.NavSwitch, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Position = UDim2.fromOffset(0, targetY) })
+					playTween(activeNavStrip, TIMINGS.NavSwitch, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Position = UDim2.fromOffset(0, targetY) })
 				end
 			end
 		end
@@ -3663,11 +3663,11 @@ function Velvet:CreateWindow(config)
 				miniBorder.Color = th.MiniBorder
 				miniTitle.TextTransparency = 1
 			else
-				playTween(miniContainer, TIMINGS.MiniHoverClose, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Position = UDim2.fromOffset(basePos.X, basePos.Y), Size = UDim2.fromOffset(cardW, cardH) }, miniHoverTweens)
-				playTween(miniOuter, TIMINGS.MiniHoverClose, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Size = UDim2.fromOffset(cardW, cardH) }, miniHoverTweens)
-				playTween(miniVelvetCard, TIMINGS.MiniHoverClose, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Position = UDim2.fromOffset(0, 0) }, miniHoverTweens)
-				playTween(miniBorder, TIMINGS.MiniHoverClose, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Color = th.MiniBorder }, miniHoverTweens)
-				playTween(miniTitle, TIMINGS.MiniHoverClose * 0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { TextTransparency = 1 }, miniHoverTweens)
+				playTween(miniContainer, TIMINGS.MiniHoverClose, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Position = UDim2.fromOffset(basePos.X, basePos.Y), Size = UDim2.fromOffset(cardW, cardH) }, miniHoverTweens)
+				playTween(miniOuter, TIMINGS.MiniHoverClose, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(cardW, cardH) }, miniHoverTweens)
+				playTween(miniVelvetCard, TIMINGS.MiniHoverClose, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Position = UDim2.fromOffset(0, 0) }, miniHoverTweens)
+				playTween(miniBorder, TIMINGS.MiniHoverClose, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Color = th.MiniBorder }, miniHoverTweens)
+				playTween(miniTitle, TIMINGS.MiniHoverClose * 0.65, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { TextTransparency = 1 }, miniHoverTweens)
 			end
 			return
 		end
@@ -3699,11 +3699,11 @@ function Velvet:CreateWindow(config)
 			miniBorder.Color = th.MiniBorderHover
 			miniTitle.TextTransparency = 0
 		else
-			playTween(miniContainer, TIMINGS.MiniHoverOpen, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Position = UDim2.fromOffset(targetX, basePos.Y), Size = UDim2.fromOffset(totalW, cardH) }, miniHoverTweens)
-			playTween(miniOuter, TIMINGS.MiniHoverOpen, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Size = UDim2.fromOffset(totalW, cardH) }, miniHoverTweens)
-			playTween(miniVelvetCard, TIMINGS.MiniHoverOpen, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Position = UDim2.fromOffset(velvetX, 0) }, miniHoverTweens)
-			playTween(miniBorder, TIMINGS.MiniHoverOpen, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Color = th.MiniBorderHover }, miniHoverTweens)
-			playTween(miniTitle, TIMINGS.MiniHoverOpen * 0.85, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { TextTransparency = 0 }, miniHoverTweens)
+			playTween(miniContainer, TIMINGS.MiniHoverOpen, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Position = UDim2.fromOffset(targetX, basePos.Y), Size = UDim2.fromOffset(totalW, cardH) }, miniHoverTweens)
+			playTween(miniOuter, TIMINGS.MiniHoverOpen, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(totalW, cardH) }, miniHoverTweens)
+			playTween(miniVelvetCard, TIMINGS.MiniHoverOpen, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Position = UDim2.fromOffset(velvetX, 0) }, miniHoverTweens)
+			playTween(miniBorder, TIMINGS.MiniHoverOpen, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Color = th.MiniBorderHover }, miniHoverTweens)
+			playTween(miniTitle, TIMINGS.MiniHoverOpen * 0.85, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { TextTransparency = 0 }, miniHoverTweens)
 		end
 	end
 
@@ -3895,7 +3895,7 @@ function Velvet:CreateWindow(config)
 
 		local function setC(inst, prop, val)
 			if animate then
-				playTween(inst, TIMINGS.ThemeSwap, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { [prop] = val }, themeTweens)
+				playTween(inst, TIMINGS.ThemeSwap, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { [prop] = val }, themeTweens)
 			else
 				inst[prop] = val
 			end
@@ -4246,12 +4246,12 @@ function Velvet:CreateWindow(config)
 			if isPortrait then
 				windowClip.Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.HeaderH)
 				rightRevealMask.Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.WinH)
-				playTween(windowClip, TIMINGS.OpenUnfold, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.WinH) }, transitionTweens)
+				playTween(windowClip, TIMINGS.OpenUnfold, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.WinH) }, transitionTweens)
 			else
 				windowClip.Size = UDim2.fromOffset(currentLayout.SpineW, currentLayout.WinH)
 				rightRevealMask.Size = UDim2.fromOffset(0, currentLayout.WinH)
-				playTween(windowClip, TIMINGS.OpenUnfold, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.WinH) }, transitionTweens)
-				playTween(rightRevealMask, TIMINGS.OpenUnfold, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Size = UDim2.fromOffset(currentLayout.RightW, currentLayout.WinH) }, transitionTweens)
+				playTween(windowClip, TIMINGS.OpenUnfold, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.WinH) }, transitionTweens)
+				playTween(rightRevealMask, TIMINGS.OpenUnfold, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(currentLayout.RightW, currentLayout.WinH) }, transitionTweens)
 				mainVelvet.TriggerSheen()
 			end
 		end
@@ -4278,8 +4278,8 @@ function Velvet:CreateWindow(config)
 				transitionBorder.Color = getTheme().MiniBorder
 				transitionSpine.Visible = true
 
-				local gTw = playTween(transitionSpine, TIMINGS.OpenSpineMove, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, { Position = UDim2.fromOffset(sp.X, sp.Y), Size = UDim2.fromOffset(ss.X, ss.Y) }, transitionTweens)
-				playTween(transitionBorder, TIMINGS.OpenSpineMove, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Color = getTheme().OuterBorder }, transitionTweens)
+				local gTw = playTween(transitionSpine, TIMINGS.OpenSpineMove, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Position = UDim2.fromOffset(sp.X, sp.Y), Size = UDim2.fromOffset(ss.X, ss.Y) }, transitionTweens)
+				playTween(transitionBorder, TIMINGS.OpenSpineMove, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Color = getTheme().OuterBorder }, transitionTweens)
 				if gTw then
 					gTw.Completed:Connect(function()
 						if myToken == transitionToken and not destroyed then
@@ -4313,10 +4313,10 @@ function Velvet:CreateWindow(config)
 		local isPortrait = (currentLayout.Profile == "MobilePortrait")
 		local rTw
 		if isPortrait then
-			rTw = playTween(windowClip, TIMINGS.MinimizeRetract, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.HeaderH) }, transitionTweens)
+			rTw = playTween(windowClip, TIMINGS.MinimizeRetract, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(currentLayout.WinW, currentLayout.HeaderH) }, transitionTweens)
 		else
-			playTween(rightRevealMask, TIMINGS.MinimizeRetract, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { Size = UDim2.fromOffset(0, currentLayout.WinH) }, transitionTweens)
-			rTw = playTween(windowClip, TIMINGS.MinimizeRetract, Enum.EasingStyle.Quad, Enum.EasingDirection.In, { Size = UDim2.fromOffset(currentLayout.SpineW, currentLayout.WinH) }, transitionTweens)
+			playTween(rightRevealMask, TIMINGS.MinimizeRetract, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(0, currentLayout.WinH) }, transitionTweens)
+			rTw = playTween(windowClip, TIMINGS.MinimizeRetract, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Size = UDim2.fromOffset(currentLayout.SpineW, currentLayout.WinH) }, transitionTweens)
 		end
 
 		local function returnGlide()
@@ -4334,8 +4334,8 @@ function Velvet:CreateWindow(config)
 			transitionBorder.Color = getTheme().OuterBorder
 			transitionSpine.Visible = true
 
-			local bTw = playTween(transitionSpine, TIMINGS.MinimizeToCard, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut, { Position = UDim2.fromOffset(mp.X, mp.Y), Size = UDim2.fromOffset(currentLayout.MiniW, currentLayout.MiniH) }, transitionTweens)
-			playTween(transitionBorder, TIMINGS.MinimizeToCard, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Color = getTheme().MiniBorder }, transitionTweens)
+			local bTw = playTween(transitionSpine, TIMINGS.MinimizeToCard, Enum.EasingStyle.Sine, Enum.EasingDirection.InOutOut, { Position = UDim2.fromOffset(mp.X, mp.Y), Size = UDim2.fromOffset(currentLayout.MiniW, currentLayout.MiniH) }, transitionTweens)
+			playTween(transitionBorder, TIMINGS.MinimizeToCard, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, { Color = getTheme().MiniBorder }, transitionTweens)
 			if bTw then
 				bTw.Completed:Connect(function()
 					if myToken == transitionToken and not destroyed then
